@@ -1,0 +1,13 @@
+{
+  "name": "pebble-life-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pebble Life — Calm 3D Cozy Board-Game Life Organizer (Expo Web/iOS/Android + Railway Node API)",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix app install",
+    "build": "npm --prefix app run build:web",
+    "start": "node server/index.js",
+    "dev:server": "node server/index.js",
+    "dev:web": "npm --prefix app run web"
+  }
+}
