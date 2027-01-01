@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { AdaptiveQuestionsResponse, AppState, BiomeType, StepModule } from './types';
+import { Lang } from './i18n';
 
 function resolveApiBase(): string {
   if (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
@@ -7,8 +8,6 @@ function resolveApiBase(): string {
   }
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     const { hostname, port, origin } = window.location;
-    // In local Expo dev server (8081), point to local Express API on 3001;
-    // When served directly by Express/Railway on any other port, use same origin.
     if ((hostname === 'localhost' || hostname === '127.0.0.1') && port === '8081') {
       return `http://${hostname}:3001`;
     }
@@ -38,15 +37,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   getState: () => request<AppState>('/api/state'),
   resetState: () => request<AppState>('/api/reset', { method: 'POST' }),
-  getQuestions: (title: string) =>
+  getQuestions: (title: string, lang: Lang = 'en') =>
     request<AdaptiveQuestionsResponse>(
-      `/api/planner/questions?title=${encodeURIComponent(title)}`
+      `/api/planner/questions?title=${encodeURIComponent(title)}&lang=${encodeURIComponent(lang)}`
     ),
   createProject: (payload: {
     title: string;
     biome: BiomeType;
     targetDays: number;
     answers: Record<string, string>;
+    lang?: Lang;
   }) =>
     request<{ project: any; state: AppState }>('/api/projects', {
       method: 'POST',
@@ -54,9 +54,10 @@ export const api = {
     }),
   deleteProject: (projectId: string) =>
     request<AppState>(`/api/projects/${projectId}`, { method: 'DELETE' }),
-  completeStage: (projectId: string, stageId: string) =>
+  completeStage: (projectId: string, stageId: string, lang: Lang = 'en') =>
     request<AppState>(`/api/projects/${projectId}/stages/${stageId}/complete`, {
       method: 'POST',
+      body: JSON.stringify({ lang }),
     }),
   updateStage: (
     projectId: string,
@@ -67,16 +68,21 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
-  breakdownStage: (projectId: string, stageId: string) =>
+  breakdownStage: (projectId: string, stageId: string, lang: Lang = 'en') =>
     request<AppState>(`/api/projects/${projectId}/stages/${stageId}/breakdown`, {
       method: 'POST',
+      body: JSON.stringify({ lang }),
     }),
-  autoBalanceTimeline: () =>
-    request<AppState>('/api/timeline/auto-balance', { method: 'POST' }),
+  autoBalanceTimeline: (lang: Lang = 'en') =>
+    request<AppState>('/api/timeline/auto-balance', {
+      method: 'POST',
+      body: JSON.stringify({ lang }),
+    }),
   sendCheckInMessage: (payload: {
     text?: string;
     actionType?: string;
     payload?: Record<string, any>;
+    lang?: Lang;
   }) =>
     request<AppState>('/api/checkin/message', {
       method: 'POST',

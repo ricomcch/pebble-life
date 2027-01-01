@@ -11,94 +11,117 @@ import {
 import { Calendar, Sparkles } from 'lucide-react-native';
 import { AdaptiveQuestionsResponse, BiomeType } from '../types';
 import { BIOME_META, COLORS } from '../theme';
+import { Lang, TRANSLATIONS } from '../i18n';
 import { api } from '../api';
 import { ThreeViewport } from './ThreeViewport';
 import { buildSingleTilePreviewScene } from '../three/buildSingleTilePreviewScene';
 
 interface NewGoalWizardProps {
+  lang: Lang;
   onCreated: () => void;
   onCancel?: () => void;
 }
 
-const EXAMPLE_GOALS = [
-  'Sell current flat',
-  'Buy living room sofa',
-  'Run Tokyo Marathon 2027',
-  'Plan Wedding',
-  'Learn Japanese N4',
-  'Move Storage Room',
-];
-
-const HORIZONS = [
-  { label: '2 weeks', days: 14 },
-  { label: '1 month', days: 30 },
-  { label: '6 weeks', days: 42 },
-  { label: '2 months', days: 60 },
-];
-
-function buildLocalAdaptiveFallback(goalTitle: string): AdaptiveQuestionsResponse {
+function buildLocalAdaptiveFallback(goalTitle: string, lang: Lang): AdaptiveQuestionsResponse {
   const t = goalTitle.toLowerCase();
+  const isZh = lang === 'zh-Hant';
   if (/(wedding|婚禮|結婚|party|派對|birthday|生日)/i.test(t)) {
     return {
       suggestedBiome: 'celebration',
-      category: 'Celebration & Events',
+      category: isZh ? '慶典與活動' : 'Celebration & Events',
       isPersonalGrowth: false,
-      calendarNote: "Checked Google Calendar — weekends look open for venue & vendor visits.",
-      questions: [
-        { id: 'size', prompt: 'How big is the celebration?', options: ['Intimate family', 'Medium gathering', 'Full banquet'] },
-        { id: 'help', prompt: 'Coordinating with vendors?', options: ['Yes, multiple vendors', 'Simple & DIY'] },
-      ],
+      calendarNote: isZh
+        ? '已檢查 Google 日曆 — 週末時間充裕，方便約場地及供應商。'
+        : 'Checked Google Calendar — weekends look open for venue & vendor visits.',
+      questions: isZh
+        ? [
+            { id: 'size', prompt: '活動規模大約係幾大？', options: ['溫馨家庭聚會', '中型親友派對', '大型宴會'] },
+            { id: 'help', prompt: '需唔需要配合多個供應商？', options: ['需要多個供應商', '簡單自己籌備為主'] },
+          ]
+        : [
+            { id: 'size', prompt: 'How big is the celebration?', options: ['Intimate family', 'Medium gathering', 'Full banquet'] },
+            { id: 'help', prompt: 'Coordinating with vendors?', options: ['Yes, multiple vendors', 'Simple & DIY'] },
+          ],
     };
   }
-  if (/(move|搬屋|house|home|賣樓|裝修|furniture|傢俬|梳化|storage)/i.test(t)) {
+  if (/(move|搬屋|house|home|賣樓|放售|裝修|furniture|傢俬|梳化|storage|迷你倉)/i.test(t)) {
     return {
       suggestedBiome: 'build',
-      category: 'Home & Property',
+      category: isZh ? '家居與搬遷' : 'Home & Property',
       isPersonalGrowth: false,
-      calendarNote: 'Checked Google Calendar — steered clear of busy weekday work blocks.',
-      questions: [
-        { id: 'scope', prompt: 'What is included in this home project?', options: ['Moving + Packing', 'Buying Furniture', 'Renovation / Storage'] },
-        { id: 'pace', prompt: 'Best time for visits & deliveries?', options: ['Weekday evenings', 'Saturday mornings', 'Flexible'] },
-      ],
+      calendarNote: isZh
+        ? '已檢查 Google 日曆 — 已幫你避開平日繁忙工作時段。'
+        : 'Checked Google Calendar — steered clear of busy weekday work blocks.',
+      questions: isZh
+        ? [
+            { id: 'scope', prompt: '今次家居計劃包含邊啲部分？', options: ['搬屋＋打包', '度尺買傢俬', '裝修／搬迷你倉'] },
+            { id: 'pace', prompt: '邊個時段最方便約睇／收貨？', options: ['平日夜晚', '星期六朝早', '彈性安排'] },
+          ]
+        : [
+            { id: 'scope', prompt: 'What is included in this home project?', options: ['Moving + Packing', 'Buying Furniture', 'Renovation / Storage'] },
+            { id: 'pace', prompt: 'Best time for visits & deliveries?', options: ['Weekday evenings', 'Saturday mornings', 'Flexible'] },
+          ],
     };
   }
   if (/(run|marathon|馬拉松|跑步|gym|fitness|learn|學|日文|read|habit|growth)/i.test(t)) {
     return {
       suggestedBiome: 'sanctuary',
-      category: 'Personal Growth',
+      category: isZh ? '個人成長' : 'Personal Growth',
       isPersonalGrowth: true,
-      calendarNote: 'Checked Google Calendar — mornings & weekends look open for gentle sessions.',
-      questions: [
-        { id: 'rhythm', prompt: 'What weekly rhythm feels sustainable?', options: ['2x / week (Gentle)', '3x / week (Balanced)', 'Daily 10 mins'] },
-        { id: 'motivation', prompt: 'How should Momo check in?', options: ['Warm encouragement', 'Weekly recap', 'Calendar focus blocks'] },
-      ],
+      calendarNote: isZh
+        ? '已檢查 Google 日曆 — 朝早同週末有足夠空檔建立輕鬆習慣。'
+        : 'Checked Google Calendar — mornings & weekends look open for gentle sessions.',
+      questions: isZh
+        ? [
+            { id: 'rhythm', prompt: '邊種每週節奏最舒服、無壓力？', options: ['每週 2 次（輕鬆）', '每週 3 次（平衡）', '每日 10 分鐘'] },
+            { id: 'motivation', prompt: '想 Momo 點樣提醒你？', options: ['溫柔鼓勵打卡', '每週輕鬆回顧', '自動加落日曆'] },
+          ]
+        : [
+            { id: 'rhythm', prompt: 'What weekly rhythm feels sustainable?', options: ['2x / week (Gentle)', '3x / week (Balanced)', 'Daily 10 mins'] },
+            { id: 'motivation', prompt: 'How should Momo check in?', options: ['Warm encouragement', 'Weekly recap', 'Calendar focus blocks'] },
+          ],
     };
   }
   if (/(p1|小一|school|升學|面試|exam|ielts|考試)/i.test(t)) {
     return {
       suggestedBiome: 'garden',
-      category: 'Family & Education',
+      category: isZh ? '升學與家庭' : 'Family & Education',
       isPersonalGrowth: false,
-      calendarNote: 'Checked Google Calendar — buffered key deadlines ahead of busy weeks.',
-      questions: [
-        { id: 'tracks', prompt: 'Which tracks apply?', options: ['Discretionary + DSS', 'Private / International', 'Single Application'] },
-        { id: 'pace', prompt: 'Preferred prep pace?', options: ['Calm 15m/day', 'Weekend blocks', 'Deadline-focused'] },
-      ],
+      calendarNote: isZh
+        ? '已檢查 Google 日曆 — 已喺重要截止日前預留緩衝時間。'
+        : 'Checked Google Calendar — buffered key deadlines ahead of busy weeks.',
+      questions: isZh
+        ? [
+            { id: 'tracks', prompt: '會申請邊幾個途徑？', options: ['自行＋直資', '私小／國際學校', '單一報名／考試'] },
+            { id: 'pace', prompt: '偏好邊種準備節奏？', options: ['每日輕鬆 15 分鐘', '週末集中處理', '按死線倒數準備'] },
+          ]
+        : [
+            { id: 'tracks', prompt: 'Which tracks apply?', options: ['Discretionary + DSS', 'Private / International', 'Single Application'] },
+            { id: 'pace', prompt: 'Preferred prep pace?', options: ['Calm 15m/day', 'Weekend blocks', 'Deadline-focused'] },
+          ],
     };
   }
   return {
     suggestedBiome: 'observatory',
-    category: 'Personal Project',
+    category: isZh ? '個人項目' : 'Personal Project',
     isPersonalGrowth: false,
-    calendarNote: 'Checked Google Calendar — your upcoming weeks have good open windows.',
-    questions: [
-      { id: 'clarity', prompt: 'What kind of project is this?', options: ['Has a fixed deadline', 'Step-by-step milestone', 'Ongoing personal habit'] },
-      { id: 'effort', prompt: 'Quiet time per week?', options: ['30 mins / week', '1–2 hours / week', 'Weekend sprints'] },
-    ],
+    calendarNote: isZh
+      ? '已檢查 Google 日曆 — 未來幾星期有幾段合適嘅空檔。'
+      : 'Checked Google Calendar — your upcoming weeks have good open windows.',
+    questions: isZh
+      ? [
+          { id: 'clarity', prompt: '呢個項目屬於邊一類？', options: ['有固定截止日期', '分階段完成目標', '長期個人習慣'] },
+          { id: 'effort', prompt: '每星期可以抽幾多安靜時間？', options: ['每週 30 分鐘', '每週 1–2 小時', '週末集中處理'] },
+        ]
+      : [
+          { id: 'clarity', prompt: 'What kind of project is this?', options: ['Has a fixed deadline', 'Step-by-step milestone', 'Ongoing personal habit'] },
+          { id: 'effort', prompt: 'Quiet time per week?', options: ['30 mins / week', '1–2 hours / week', 'Weekend sprints'] },
+        ],
   };
 }
 
-export const NewGoalWizard: React.FC<NewGoalWizardProps> = ({ onCreated }) => {
+export const NewGoalWizard: React.FC<NewGoalWizardProps> = ({ lang, onCreated }) => {
+  const t = TRANSLATIONS[lang];
   const [title, setTitle] = useState('');
   const [biome, setBiome] = useState<BiomeType>('build');
   const [targetDays, setTargetDays] = useState(30);
@@ -116,9 +139,9 @@ export const NewGoalWizard: React.FC<NewGoalWizardProps> = ({ onCreated }) => {
     try {
       let res: AdaptiveQuestionsResponse;
       try {
-        res = await api.getQuestions(q);
+        res = await api.getQuestions(q, lang);
       } catch {
-        res = buildLocalAdaptiveFallback(q);
+        res = buildLocalAdaptiveFallback(q, lang);
       }
       setAiInfo(res);
       setBiome(res.suggestedBiome);
@@ -142,6 +165,7 @@ export const NewGoalWizard: React.FC<NewGoalWizardProps> = ({ onCreated }) => {
         biome,
         targetDays,
         answers,
+        lang,
       });
       setTitle('');
       setAiInfo(null);
@@ -158,26 +182,22 @@ export const NewGoalWizard: React.FC<NewGoalWizardProps> = ({ onCreated }) => {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      <Text style={styles.heading}>Add Any Life Goal</Text>
-      <Text style={styles.subheading}>
-        Type any personal project or habit — AI adapts the questions, stages, and 3D tile for you.
-      </Text>
+      <Text style={styles.heading}>{t.newGoalHeading}</Text>
+      <Text style={styles.subheading}>{t.newGoalSubheading}</Text>
 
-      {/* Live spinning REAL 3D tile preview */}
       <View style={styles.previewBox}>
         <ThreeViewport buildScene={buildPreview} deps={[biome]} interactive={true} />
         <View style={styles.previewTag}>
           <Text style={styles.previewTagText}>
-            {BIOME_META[biome].emoji} {BIOME_META[biome].label} · Drag to spin 3D tile
+            {BIOME_META[biome].emoji} {t.biomes[biome].label} · {t.dragToSpin}
           </Text>
         </View>
       </View>
 
-      {/* Goal Input */}
       <View style={styles.inputRow}>
         <TextInput
           style={styles.input}
-          placeholder="e.g. Sell my flat, Plan wedding, Run 10K, 報 P1..."
+          placeholder={t.goalInputPlaceholder}
           placeholderTextColor={COLORS.inkSoft}
           value={title}
           onChangeText={setTitle}
@@ -193,19 +213,19 @@ export const NewGoalWizard: React.FC<NewGoalWizardProps> = ({ onCreated }) => {
           ) : (
             <>
               <Sparkles size={15} color="#FFF" />
-              <Text style={styles.askBtnText}>Adapt</Text>
+              <Text style={styles.askBtnText}>{t.adaptBtn}</Text>
             </>
           )}
         </Pressable>
       </View>
 
-      {/* Quick universal goal examples */}
       <ScrollView
         horizontal
+        style={styles.examplesScroll}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.examplesRow}
       >
-        {EXAMPLE_GOALS.map((ex) => (
+        {t.exampleGoals.map((ex) => (
           <Pressable
             key={ex}
             style={styles.exampleChip}
@@ -219,11 +239,11 @@ export const NewGoalWizard: React.FC<NewGoalWizardProps> = ({ onCreated }) => {
         ))}
       </ScrollView>
 
-      {/* 6 Modular 3D Biomes */}
-      <Text style={styles.sectionLabel}>Choose 3D Board Style (Auto-matched)</Text>
+      <Text style={styles.sectionLabel}>{t.chooseStyleLabel}</Text>
       <View style={styles.biomeGrid}>
         {(Object.keys(BIOME_META) as BiomeType[]).map((key) => {
           const meta = BIOME_META[key];
+          const bLoc = t.biomes[key];
           const active = biome === key;
           return (
             <Pressable
@@ -235,19 +255,18 @@ export const NewGoalWizard: React.FC<NewGoalWizardProps> = ({ onCreated }) => {
               onPress={() => setBiome(key)}
             >
               <Text style={styles.biomeEmoji}>{meta.emoji}</Text>
-              <Text style={styles.biomeLabel}>{meta.label}</Text>
+              <Text style={styles.biomeLabel}>{bLoc.label}</Text>
               <Text style={styles.biomeDesc} numberOfLines={1}>
-                {meta.shortDesc}
+                {bLoc.shortDesc}
               </Text>
             </Pressable>
           );
         })}
       </View>
 
-      {/* Target Horizon */}
-      <Text style={styles.sectionLabel}>Target Timeframe</Text>
+      <Text style={styles.sectionLabel}>{t.targetTimeframeLabel}</Text>
       <View style={styles.horizonRow}>
-        {HORIZONS.map((h) => (
+        {t.horizons.map((h) => (
           <Pressable
             key={h.days}
             style={[styles.horizonChip, targetDays === h.days && styles.horizonChipActive]}
@@ -265,7 +284,6 @@ export const NewGoalWizard: React.FC<NewGoalWizardProps> = ({ onCreated }) => {
         ))}
       </View>
 
-      {/* Adaptive AI Questions & Google Calendar check */}
       {aiInfo && (
         <View style={styles.aiBox}>
           <View style={styles.calBanner}>
@@ -295,7 +313,6 @@ export const NewGoalWizard: React.FC<NewGoalWizardProps> = ({ onCreated }) => {
         </View>
       )}
 
-      {/* Submit */}
       <Pressable
         style={[styles.createBtn, (!title.trim() || creating) && { opacity: 0.55 }]}
         onPress={handleCreate}
@@ -304,7 +321,7 @@ export const NewGoalWizard: React.FC<NewGoalWizardProps> = ({ onCreated }) => {
         {creating ? (
           <ActivityIndicator color="#FFF" />
         ) : (
-          <Text style={styles.createBtnText}>Build 3D Tile & Plan ★</Text>
+          <Text style={styles.createBtnText}>{t.buildTileBtn}</Text>
         )}
       </Pressable>
     </ScrollView>
@@ -359,7 +376,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   askBtnText: { color: '#FFF', fontSize: 13.5, fontWeight: '700' },
-  examplesRow: { gap: 7, paddingVertical: 2 },
+  examplesScroll: { flexGrow: 0, flexShrink: 0, maxHeight: 38 },
+  examplesRow: { gap: 7, paddingVertical: 2, alignItems: 'center' },
   exampleChip: {
     backgroundColor: COLORS.surface,
     borderWidth: 1,

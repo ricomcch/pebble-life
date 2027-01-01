@@ -10,31 +10,29 @@ import {
 import { Calendar, Check, Send, Sparkles } from 'lucide-react-native';
 import { AppState, QuickAction } from '../types';
 import { COLORS } from '../theme';
+import { Lang, locText, TRANSLATIONS } from '../i18n';
 import { ThreeViewport } from './ThreeViewport';
 import { buildMomoScene } from '../three/buildMomoScene';
 
 interface CheckInViewProps {
   state: AppState;
+  lang: Lang;
   onSendMessage: (payload: {
     text?: string;
     actionType?: string;
     payload?: Record<string, any>;
+    lang?: Lang;
   }) => Promise<void>;
   onAutoBalance: () => Promise<void>;
 }
 
-const PROMPT_SUGGESTIONS = [
-  'Delay Move House by 2 weeks',
-  'Block 4pm on Calendar',
-  'Move to Saturday',
-  'I feel stressed today',
-];
-
 export const CheckInView: React.FC<CheckInViewProps> = ({
   state,
+  lang,
   onSendMessage,
   onAutoBalance,
 }) => {
+  const t = TRANSLATIONS[lang];
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [hopSeq, setHopSeq] = useState(0);
@@ -48,7 +46,7 @@ export const CheckInView: React.FC<CheckInViewProps> = ({
     setInput('');
     setHopSeq((s) => s + 1);
     try {
-      await onSendMessage({ text: clean });
+      await onSendMessage({ text: clean, lang });
     } finally {
       setSending(false);
     }
@@ -62,7 +60,7 @@ export const CheckInView: React.FC<CheckInViewProps> = ({
       if (qa.actionType === 'auto_balance') {
         await onAutoBalance();
       } else {
-        await onSendMessage({ actionType: qa.actionType, payload: qa.payload });
+        await onSendMessage({ actionType: qa.actionType, payload: qa.payload, lang });
       }
     } finally {
       setSending(false);
@@ -81,9 +79,7 @@ export const CheckInView: React.FC<CheckInViewProps> = ({
         />
         <View style={styles.topPill}>
           <Calendar size={13} color={COLORS.sageDark} />
-          <Text style={styles.topPillText}>
-            Daily Check-in · Tap Momo to wave · {state.stars} ★
-          </Text>
+          <Text style={styles.topPillText}>{t.checkinPill(state.stars)}</Text>
         </View>
       </View>
 
@@ -101,11 +97,11 @@ export const CheckInView: React.FC<CheckInViewProps> = ({
                 <View style={[styles.bubble, isMomo ? styles.bubbleMomo : styles.bubbleUser]}>
                   {isMomo && (
                     <Text style={styles.senderTag}>
-                      🌱 Momo · {msg.timestamp}
+                      🌱 {t.momoName} · {locText(msg.timestamp, lang)}
                     </Text>
                   )}
                   <Text style={[styles.msgText, !isMomo && { color: '#FFF' }]}>
-                    {msg.text}
+                    {locText(msg.text, lang)}
                   </Text>
                 </View>
 
@@ -138,7 +134,7 @@ export const CheckInView: React.FC<CheckInViewProps> = ({
                               : { color: COLORS.ink },
                           ]}
                         >
-                          {qa.label}
+                          {locText(qa.label, lang)}
                         </Text>
                       </Pressable>
                     ))}
@@ -156,7 +152,7 @@ export const CheckInView: React.FC<CheckInViewProps> = ({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.suggestRow}
         >
-          {PROMPT_SUGGESTIONS.map((p) => (
+          {t.promptSuggestions.map((p) => (
             <Pressable key={p} style={styles.suggestChip} onPress={() => handleSend(p)}>
               <Text style={styles.suggestText}>{p}</Text>
             </Pressable>
@@ -167,7 +163,7 @@ export const CheckInView: React.FC<CheckInViewProps> = ({
         <View style={styles.inputBar}>
           <TextInput
             style={styles.input}
-            placeholder="Tell Momo to shift dates, block calendar, or simplify..."
+            placeholder={t.chatPlaceholder}
             placeholderTextColor={COLORS.inkSoft}
             value={input}
             onChangeText={setInput}

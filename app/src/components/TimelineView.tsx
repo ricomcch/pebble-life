@@ -2,10 +2,12 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AlertCircle, Calendar, Sparkles } from 'lucide-react-native';
 import { AppState, LifeProject, ProjectStage } from '../types';
-import { BIOME_META, COLORS, daysUntil, formatShortDate } from '../theme';
+import { BIOME_META, COLORS, daysUntil } from '../theme';
+import { formatShortDateLocale, Lang, locText, TRANSLATIONS } from '../i18n';
 
 interface TimelineViewProps {
   state: AppState;
+  lang: Lang;
   onSelectStage: (projectId: string, stageId: string) => void;
   onAutoBalance: () => void;
   loading?: boolean;
@@ -19,12 +21,13 @@ interface WeekBucket {
   calEvents: AppState['calendarEvents'];
 }
 
-function buildWeekBuckets(state: AppState): WeekBucket[] {
+function buildWeekBuckets(state: AppState, lang: Lang): WeekBucket[] {
+  const weeks = TRANSLATIONS[lang].weeks;
   const buckets: WeekBucket[] = [
-    { key: 'w0', label: 'This Week', rangeHint: 'Next 7 days', milestones: [], calEvents: [] },
-    { key: 'w1', label: 'Next Week', rangeHint: 'Days 8–14', milestones: [], calEvents: [] },
-    { key: 'w2', label: 'Week 3', rangeHint: 'Days 15–21', milestones: [], calEvents: [] },
-    { key: 'w3', label: 'Week 4 & Beyond', rangeHint: 'Days 22+', milestones: [], calEvents: [] },
+    { key: 'w0', label: weeks[0].label, rangeHint: weeks[0].hint, milestones: [], calEvents: [] },
+    { key: 'w1', label: weeks[1].label, rangeHint: weeks[1].hint, milestones: [], calEvents: [] },
+    { key: 'w2', label: weeks[2].label, rangeHint: weeks[2].hint, milestones: [], calEvents: [] },
+    { key: 'w3', label: weeks[3].label, rangeHint: weeks[3].hint, milestones: [], calEvents: [] },
   ];
 
   const pickBucket = (iso: string) => {
@@ -59,11 +62,13 @@ function buildWeekBuckets(state: AppState): WeekBucket[] {
 
 export const TimelineView: React.FC<TimelineViewProps> = ({
   state,
+  lang,
   onSelectStage,
   onAutoBalance,
   loading,
 }) => {
-  const buckets = buildWeekBuckets(state);
+  const t = TRANSLATIONS[lang];
+  const buckets = buildWeekBuckets(state, lang);
   const crowdedBucket = buckets.find((b) => b.milestones.length >= 2);
 
   return (
@@ -73,49 +78,40 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>Concurrent Timeline</Text>
-          <Text style={styles.subtitle}>
-            {state.projects.length} active life projects · Synced with Google Calendar
-          </Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>{t.timelineTitle}</Text>
+          <Text style={styles.subtitle}>{t.timelineSubtitle(state.projects.length)}</Text>
         </View>
         <View style={styles.gcalPill}>
           <Calendar size={13} color={COLORS.sky} />
-          <Text style={styles.gcalPillText}>Google Cal On</Text>
+          <Text style={styles.gcalPillText}>{t.gcalOn}</Text>
         </View>
       </View>
 
-      {/* Breathing Room Suggestion Card */}
       {crowdedBucket && (
         <View style={styles.balanceCard}>
           <View style={styles.balanceTop}>
             <AlertCircle size={17} color={COLORS.amber} />
             <Text style={styles.balanceTitle}>
-              {crowdedBucket.label} has {crowdedBucket.milestones.length} overlapping milestones
+              {t.crowdedTitle(crowdedBucket.label, crowdedBucket.milestones.length)}
             </Text>
           </View>
-          <Text style={styles.balanceBody}>
-            We can softly move a flexible step earlier into an open Google Calendar slot so your hard deadlines stay calm.
-          </Text>
+          <Text style={styles.balanceBody}>{t.crowdedBody}</Text>
           <Pressable
             style={[styles.balanceBtn, loading && { opacity: 0.6 }]}
             onPress={onAutoBalance}
             disabled={loading}
           >
             <Sparkles size={14} color="#FFF" />
-            <Text style={styles.balanceBtnText}>Auto-Balance Busy Week</Text>
+            <Text style={styles.balanceBtnText}>{t.autoBalanceBtn}</Text>
           </Pressable>
         </View>
       )}
 
-      {/* Weekly Buckets */}
       {buckets.map((bucket) => {
         const isBusy = bucket.milestones.length >= 2;
         return (
-          <View
-            key={bucket.key}
-            style={[styles.weekCard, isBusy && styles.weekCardBusy]}
-          >
+          <View key={bucket.key} style={[styles.weekCard, isBusy && styles.weekCardBusy]}>
             <View style={styles.weekHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Text style={styles.weekTitle}>{bucket.label}</Text>
@@ -123,12 +119,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               </View>
               {isBusy && (
                 <View style={styles.busyTag}>
-                  <Text style={styles.busyTagText}>Full Week</Text>
+                  <Text style={styles.busyTagText}>{t.fullWeek}</Text>
                 </View>
               )}
             </View>
 
-            {/* Google Calendar events in this week */}
             {bucket.calEvents.length > 0 && (
               <View style={styles.calEventsWrap}>
                 {bucket.calEvents.map((ev) => (
@@ -144,19 +139,18 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       color={ev.source === 'google' ? COLORS.sky : COLORS.sageDark}
                     />
                     <Text style={styles.calEventText} numberOfLines={1}>
-                      {formatShortDate(ev.date)} {ev.startTime} · {ev.title}
+                      {formatShortDateLocale(ev.date, lang)} {ev.startTime} · {ev.title}
                     </Text>
                     <Text style={styles.calSourceTag}>
-                      {ev.source === 'google' ? 'Google' : 'Synced'}
+                      {ev.source === 'google' ? t.googleTag : t.syncedTag}
                     </Text>
                   </View>
                 ))}
               </View>
             )}
 
-            {/* Project milestones in this week */}
             {bucket.milestones.length === 0 ? (
-              <Text style={styles.emptyText}>Calm skies — no project deadlines here.</Text>
+              <Text style={styles.emptyText}>{t.calmSkiesEmpty}</Text>
             ) : (
               <View style={{ gap: 8, marginTop: 6 }}>
                 {bucket.milestones.map(({ project, stage }) => {
@@ -177,7 +171,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       <View style={{ flex: 1 }}>
                         <View style={styles.mTopRow}>
                           <Text style={styles.mProject}>
-                            {meta.emoji} {project.title} · Stage {stage.order}
+                            {meta.emoji} {locText(project.title, lang)} · {t.stageShort(stage.order)}
                           </Text>
                           <View
                             style={[
@@ -195,13 +189,17 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                   : { color: COLORS.inkMuted },
                               ]}
                             >
-                              {stage.isHardDeadline ? 'Deadline · ' : ''}
-                              {formatShortDate(stage.dueDate)}
-                              {diff >= 0 && diff <= 3 ? ` (${diff}d)` : ''}
+                              {stage.isHardDeadline ? t.deadlinePrefix : ''}
+                              {formatShortDateLocale(stage.dueDate, lang)}
+                              {diff >= 0 && diff <= 3
+                                ? lang === 'zh-Hant'
+                                  ? ` (${diff}日)`
+                                  : ` (${diff}d)`
+                                : ''}
                             </Text>
                           </View>
                         </View>
-                        <Text style={styles.mStageTitle}>{stage.title}</Text>
+                        <Text style={styles.mStageTitle}>{locText(stage.title, lang)}</Text>
                       </View>
                     </Pressable>
                   );

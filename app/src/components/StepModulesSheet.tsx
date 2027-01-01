@@ -21,11 +21,13 @@ import {
   TrendingUp,
 } from 'lucide-react-native';
 import { LifeProject, ProjectStage, StepModule } from '../types';
-import { COLORS, formatShortDate } from '../theme';
+import { COLORS } from '../theme';
+import { formatShortDateLocale, Lang, locText, TRANSLATIONS } from '../i18n';
 
 interface StepModulesSheetProps {
   project: LifeProject;
   stage: ProjectStage;
+  lang: Lang;
   onCompleteStage: () => void;
   onUpdateStage: (patch: { dueDate?: string; modules?: StepModule[] }) => void;
   onAiBreakdown: () => void;
@@ -35,11 +37,13 @@ interface StepModulesSheetProps {
 export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
   project,
   stage,
+  lang,
   onCompleteStage,
   onUpdateStage,
   onAiBreakdown,
   loading,
 }) => {
+  const t = TRANSLATIONS[lang];
   const [newCheckText, setNewCheckText] = useState<Record<string, string>>({});
   const [showAddModule, setShowAddModule] = useState(false);
   const [newQuoteVendor, setNewQuoteVendor] = useState('');
@@ -102,7 +106,7 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
             vendor: newQuoteVendor.trim(),
             price: newQuotePrice.trim() || 'TBD',
             phone: '',
-            note: 'Added manually',
+            note: lang === 'zh-Hant' ? '手動加入' : 'Added manually',
             chosen: false,
           },
         ],
@@ -154,25 +158,39 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
 
   const appendModule = (type: StepModule['type']) => {
     const id = `mod-${Date.now()}`;
+    const isZh = lang === 'zh-Hant';
     let created: StepModule;
     if (type === 'checklist') {
-      created = { id, type: 'checklist', title: 'Custom Checklist', items: [{ id: `i-${Date.now()}`, label: 'First item', done: false }] };
+      created = {
+        id,
+        type: 'checklist',
+        title: isZh ? '自訂清單' : 'Custom Checklist',
+        items: [{ id: `i-${Date.now()}`, label: isZh ? '第一個項目' : 'First item', done: false }],
+      };
     } else if (type === 'quotes') {
-      created = { id, type: 'quotes', title: 'Vendor Quotes', entries: [] };
+      created = { id, type: 'quotes', title: isZh ? '報價對比' : 'Vendor Quotes', entries: [] };
     } else if (type === 'dimensions') {
-      created = { id, type: 'dimensions', title: 'Measurements', items: [] };
+      created = { id, type: 'dimensions', title: isZh ? '空間尺寸' : 'Measurements', items: [] };
     } else if (type === 'habit') {
-      created = { id, type: 'habit', title: 'Weekly Rhythm', targetPerWeek: 3, completedThisWeek: 0, unit: 'sessions' };
+      created = {
+        id,
+        type: 'habit',
+        title: isZh ? '每週節奏打卡' : 'Weekly Rhythm',
+        targetPerWeek: 3,
+        completedThisWeek: 0,
+        unit: isZh ? '次' : 'sessions',
+      };
     } else {
-      created = { id, type: 'notes', title: 'Stage Notes', text: '' };
+      created = { id, type: 'notes', title: isZh ? '階段筆記' : 'Stage Notes', text: '' };
     }
     onUpdateStage({ modules: [...stage.modules, created] });
     setShowAddModule(false);
   };
 
+  const formattedDate = formatShortDateLocale(stage.dueDate, lang);
+
   return (
     <View style={styles.sheet}>
-      {/* Stage header */}
       <View style={styles.headerRow}>
         <View style={{ flex: 1 }}>
           <View style={styles.badgeRow}>
@@ -197,43 +215,45 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
                 ]}
               >
                 {stage.status === 'done'
-                  ? 'Completed ✓'
+                  ? t.completedBadge
                   : stage.isHardDeadline
-                  ? `Hard Deadline · ${formatShortDate(stage.dueDate)}`
-                  : `Flexible · ${formatShortDate(stage.dueDate)}`}
+                  ? t.hardDeadline(formattedDate)
+                  : t.flexibleDate(formattedDate)}
               </Text>
             </View>
-            <Text style={styles.minsText}>~{stage.estimatedMins}m</Text>
+            <Text style={styles.minsText}>
+              {lang === 'zh-Hant' ? `約 ${stage.estimatedMins} 分鐘` : `~${stage.estimatedMins}m`}
+            </Text>
           </View>
           <Text style={styles.stageTitle}>
-            Stage {stage.order}: {stage.title}
+            {t.stagePrefix(stage.order, locText(stage.title, lang))}
           </Text>
-          <Text style={styles.stageSummary}>{stage.summary}</Text>
+          <Text style={styles.stageSummary}>{locText(stage.summary, lang)}</Text>
         </View>
       </View>
 
-      {/* Google Calendar hint + date shift */}
       <View style={styles.calRow}>
         <View style={styles.calChip}>
           <Calendar size={14} color={COLORS.sky} />
           <Text style={styles.calChipText}>
-            {stage.calendarSlot || `Google Calendar synced · ${formatShortDate(stage.dueDate)}`}
+            {stage.calendarSlot
+              ? locText(stage.calendarSlot, lang)
+              : t.gcalSyncedDate(formattedDate)}
           </Text>
         </View>
         <View style={styles.dateShiftRow}>
           <Pressable style={styles.tinyBtn} onPress={() => shiftDateBy(-3)}>
-            <Text style={styles.tinyBtnText}>-3d</Text>
+            <Text style={styles.tinyBtnText}>{lang === 'zh-Hant' ? '-3日' : '-3d'}</Text>
           </Pressable>
           <Pressable style={styles.tinyBtn} onPress={() => shiftDateBy(3)}>
-            <Text style={styles.tinyBtnText}>+3d</Text>
+            <Text style={styles.tinyBtnText}>{lang === 'zh-Hant' ? '+3日' : '+3d'}</Text>
           </Pressable>
           <Pressable style={styles.tinyBtn} onPress={() => shiftDateBy(7)}>
-            <Text style={styles.tinyBtnText}>+1w</Text>
+            <Text style={styles.tinyBtnText}>{lang === 'zh-Hant' ? '+1週' : '+1w'}</Text>
           </Pressable>
         </View>
       </View>
 
-      {/* Dynamic Step Modules */}
       <ScrollView
         style={styles.modulesScroll}
         contentContainerStyle={{ gap: 10, paddingBottom: 8 }}
@@ -245,7 +265,7 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
               <View key={mod.id} style={styles.modCard}>
                 <View style={styles.modHeader}>
                   <CheckSquare size={15} color={COLORS.sage} />
-                  <Text style={styles.modTitle}>{mod.title}</Text>
+                  <Text style={styles.modTitle}>{locText(mod.title, lang)}</Text>
                 </View>
                 {mod.items.map((it) => (
                   <Pressable
@@ -257,17 +277,17 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
                       {it.done && <Check size={12} color="#FFF" strokeWidth={3} />}
                     </View>
                     <Text style={[styles.checkLabel, it.done && styles.checkLabelDone]}>
-                      {it.label}
+                      {locText(it.label, lang)}
                     </Text>
                   </Pressable>
                 ))}
                 <View style={styles.inlineAddRow}>
                   <TextInput
                     style={styles.inlineInput}
-                    placeholder="Add a checklist item..."
+                    placeholder={t.addChecklistPlaceholder}
                     placeholderTextColor={COLORS.inkSoft}
                     value={newCheckText[mod.id] || ''}
-                    onChangeText={(t) => setNewCheckText((prev) => ({ ...prev, [mod.id]: t }))}
+                    onChangeText={(txt) => setNewCheckText((prev) => ({ ...prev, [mod.id]: txt }))}
                     onSubmitEditing={() => addCheckItem(mod.id)}
                   />
                   <Pressable style={styles.inlineAddBtn} onPress={() => addCheckItem(mod.id)}>
@@ -283,7 +303,7 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
               <View key={mod.id} style={styles.modCard}>
                 <View style={styles.modHeader}>
                   <Tag size={15} color={COLORS.amber} />
-                  <Text style={styles.modTitle}>{mod.title}</Text>
+                  <Text style={styles.modTitle}>{locText(mod.title, lang)}</Text>
                 </View>
                 {mod.entries.map((entry) => (
                   <Pressable
@@ -293,7 +313,7 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
                   >
                     <View style={{ flex: 1 }}>
                       <Text style={styles.quoteVendor}>
-                        {entry.vendor} {entry.chosen ? '· Chosen ✓' : ''}
+                        {entry.vendor} {entry.chosen ? t.chosenTag : ''}
                       </Text>
                       <Text style={styles.quoteMeta}>
                         {entry.phone ? `${entry.phone} · ` : ''}
@@ -306,14 +326,14 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
                 <View style={styles.inlineAddRow}>
                   <TextInput
                     style={[styles.inlineInput, { flex: 1.4 }]}
-                    placeholder="Vendor name"
+                    placeholder={t.vendorPlaceholder}
                     placeholderTextColor={COLORS.inkSoft}
                     value={newQuoteVendor}
                     onChangeText={setNewQuoteVendor}
                   />
                   <TextInput
                     style={[styles.inlineInput, { flex: 0.8 }]}
-                    placeholder="HK$"
+                    placeholder={t.pricePlaceholder}
                     placeholderTextColor={COLORS.inkSoft}
                     value={newQuotePrice}
                     onChangeText={setNewQuotePrice}
@@ -331,12 +351,12 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
               <View key={mod.id} style={styles.modCard}>
                 <View style={styles.modHeader}>
                   <Ruler size={15} color={COLORS.sky} />
-                  <Text style={styles.modTitle}>{mod.title}</Text>
+                  <Text style={styles.modTitle}>{locText(mod.title, lang)}</Text>
                 </View>
                 {mod.items.map((dim) => (
                   <View key={dim.id} style={styles.dimRow}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.dimRoom}>{dim.room}</Text>
+                      <Text style={styles.dimRoom}>{locText(dim.room, lang)}</Text>
                       {!!dim.note && <Text style={styles.quoteMeta}>{dim.note}</Text>}
                     </View>
                     <View style={styles.dimPill}>
@@ -347,14 +367,14 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
                 <View style={styles.inlineAddRow}>
                   <TextInput
                     style={[styles.inlineInput, { flex: 1.1 }]}
-                    placeholder="Room / spot"
+                    placeholder={t.roomPlaceholder}
                     placeholderTextColor={COLORS.inkSoft}
                     value={newDimRoom}
                     onChangeText={setNewDimRoom}
                   />
                   <TextInput
                     style={[styles.inlineInput, { flex: 1 }]}
-                    placeholder="e.g. 220 × 90 cm"
+                    placeholder={t.specPlaceholder}
                     placeholderTextColor={COLORS.inkSoft}
                     value={newDimSpec}
                     onChangeText={setNewDimSpec}
@@ -373,7 +393,7 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
               <View key={mod.id} style={styles.modCard}>
                 <View style={styles.modHeader}>
                   <TrendingUp size={15} color={COLORS.amber} />
-                  <Text style={styles.modTitle}>{mod.title}</Text>
+                  <Text style={styles.modTitle}>{locText(mod.title, lang)}</Text>
                 </View>
                 <View style={styles.habitRow}>
                   <View style={styles.habitDots}>
@@ -384,14 +404,15 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
                       />
                     ))}
                     <Text style={styles.habitCount}>
-                      {mod.completedThisWeek}/{mod.targetPerWeek} {mod.unit}
+                      {mod.completedThisWeek}/{mod.targetPerWeek}{' '}
+                      {lang === 'zh-Hant' ? '次' : mod.unit}
                     </Text>
                   </View>
                   <Pressable
                     style={styles.habitBumpBtn}
                     onPress={() => bumpHabit(mod.id, 1)}
                   >
-                    <Text style={styles.habitBumpText}>+1 {mod.unit.slice(0, -1) || 'Log'}</Text>
+                    <Text style={styles.habitBumpText}>{t.habitBump(mod.unit)}</Text>
                   </Pressable>
                 </View>
               </View>
@@ -403,7 +424,7 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
               <View key={mod.id} style={styles.modCard}>
                 <View style={styles.modHeader}>
                   <ExternalLink size={15} color={COLORS.sky} />
-                  <Text style={styles.modTitle}>{mod.title}</Text>
+                  <Text style={styles.modTitle}>{locText(mod.title, lang)}</Text>
                 </View>
                 {mod.links.map((lk) => (
                   <Pressable
@@ -411,7 +432,7 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
                     style={styles.linkRow}
                     onPress={() => Linking.openURL(lk.url).catch(() => {})}
                   >
-                    <Text style={styles.linkLabel}>{lk.label}</Text>
+                    <Text style={styles.linkLabel}>{locText(lk.label, lang)}</Text>
                     <ExternalLink size={13} color={COLORS.sky} />
                   </Pressable>
                 ))}
@@ -423,13 +444,13 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
             <View key={mod.id} style={styles.modCard}>
               <View style={styles.modHeader}>
                 <StickyNote size={15} color={COLORS.sage} />
-                <Text style={styles.modTitle}>{mod.title}</Text>
+                <Text style={styles.modTitle}>{locText(mod.title, lang)}</Text>
               </View>
               <TextInput
                 style={styles.noteInput}
                 multiline
                 value={mod.text}
-                placeholder="Write notes for this step..."
+                placeholder={t.writeNotesPlaceholder}
                 placeholderTextColor={COLORS.inkSoft}
                 onChangeText={(txt) => updateNoteText(mod.id, txt)}
               />
@@ -437,33 +458,31 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
           );
         })}
 
-        {/* Add dynamic module + AI Breakdown helper */}
         <View style={styles.helperRow}>
           <Pressable style={styles.aiBreakBtn} onPress={onAiBreakdown} disabled={loading}>
             <Sparkles size={14} color={COLORS.sageDark} />
-            <Text style={styles.aiBreakText}>AI Break Down Step</Text>
+            <Text style={styles.aiBreakText}>{t.aiBreakdownBtn}</Text>
           </Pressable>
           <Pressable
             style={styles.addModToggle}
             onPress={() => setShowAddModule((v) => !v)}
           >
             <Plus size={14} color={COLORS.inkMuted} />
-            <Text style={styles.addModToggleText}>Add Tool</Text>
+            <Text style={styles.addModToggleText}>{t.addToolBtn}</Text>
           </Pressable>
         </View>
 
         {showAddModule && (
           <View style={styles.addModPicker}>
-            {(['checklist', 'quotes', 'dimensions', 'habit', 'notes'] as const).map((t) => (
-              <Pressable key={t} style={styles.modPickChip} onPress={() => appendModule(t)}>
-                <Text style={styles.modPickText}>+ {t}</Text>
+            {(['checklist', 'quotes', 'dimensions', 'habit', 'notes'] as const).map((mt) => (
+              <Pressable key={mt} style={styles.modPickChip} onPress={() => appendModule(mt)}>
+                <Text style={styles.modPickText}>+ {t.modTypes[mt]}</Text>
               </Pressable>
             ))}
           </View>
         )}
       </ScrollView>
 
-      {/* Primary Action Button */}
       <View style={styles.footerRow}>
         {stage.status !== 'done' ? (
           <Pressable
@@ -471,12 +490,12 @@ export const StepModulesSheet: React.FC<StepModulesSheetProps> = ({
             onPress={onCompleteStage}
             disabled={loading}
           >
-            <Text style={styles.completeBtnText}>Complete Stage ★ +1</Text>
+            <Text style={styles.completeBtnText}>{t.completeStageBtn}</Text>
           </Pressable>
         ) : (
           <View style={styles.doneBanner}>
             <Text style={styles.doneBannerText}>
-              ✓ Stage completed on {project.title}
+              {t.stageDoneBanner(locText(project.title, lang))}
             </Text>
           </View>
         )}
@@ -676,7 +695,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 99,
   },
-  modPickText: { fontSize: 11.5, fontWeight: '600', color: COLORS.ink, textTransform: 'capitalize' },
+  modPickText: { fontSize: 11.5, fontWeight: '600', color: COLORS.ink },
   footerRow: { marginTop: 10 },
   completeBtn: {
     backgroundColor: COLORS.sage,

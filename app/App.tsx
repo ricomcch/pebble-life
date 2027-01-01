@@ -13,6 +13,7 @@ import {
   ArrowLeft,
   Calendar,
   Compass,
+  Globe,
   Leaf,
   MessageCircleHeart,
   PlusCircle,
@@ -20,7 +21,8 @@ import {
   Star,
 } from 'lucide-react-native';
 import { AppState, LifeProject, ProjectedAnchor, ProjectStage, StepModule } from './src/types';
-import { BIOME_META, COLORS, daysUntil, formatShortDate, getProjectProgress } from './src/theme';
+import { BIOME_META, COLORS, daysUntil, getProjectProgress } from './src/theme';
+import { formatShortDateLocale, Lang, locText, TRANSLATIONS } from './src/i18n';
 import { api } from './src/api';
 import { ThreeViewport } from './src/components/ThreeViewport';
 import { buildLifeBoardScene } from './src/three/buildLifeBoardScene';
@@ -33,7 +35,23 @@ import { BreatheModal } from './src/components/BreatheModal';
 
 type TabKey = 'world' | 'timeline' | 'checkin' | 'new';
 
+function getInitialLang(): Lang {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem('pebble_lang');
+      if (saved === 'en' || saved === 'zh-Hant') return saved;
+      if (window.navigator?.language?.toLowerCase().startsWith('zh')) return 'zh-Hant';
+    } catch {
+      // ignore
+    }
+  }
+  return 'en';
+}
+
 export default function App() {
+  const [lang, setLang] = useState<Lang>(getInitialLang);
+  const t = TRANSLATIONS[lang];
+
   const [state, setState] = useState<AppState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -48,6 +66,20 @@ export default function App() {
   const [pathAnchors, setPathAnchors] = useState<ProjectedAnchor[]>([]);
   const [celebration, setCelebration] = useState<{ seq: number; targetId?: string }>({ seq: 0 });
   const [toast, setToast] = useState<string | null>(null);
+
+  const toggleLang = () => {
+    setLang((prev) => {
+      const next: Lang = prev === 'en' ? 'zh-Hant' : 'en';
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem('pebble_lang', next);
+        } catch {
+          // ignore
+        }
+      }
+      return next;
+    });
+  };
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -85,7 +117,6 @@ export default function App() {
     );
   }, [openProject, selectedStageId]);
 
-  // Compute today's single top focus step across all concurrent projects
   const topFocus = useMemo(() => {
     if (!state) return null;
     const candidates: Array<{ project: LifeProject; stage: ProjectStage }> = [];
@@ -122,10 +153,9 @@ export default function App() {
     setBusy(true);
     setCelebration((prev) => ({ seq: prev.seq + 1, targetId: openProject ? stageId : projectId }));
     try {
-      const next = await api.completeStage(projectId, stageId);
+      const next = await api.completeStage(projectId, stageId, lang);
       setState(next);
-      showToast('Stage completed! ★ +1 — Your 3D world leveled up');
-      // If inside project, auto-focus next active stage
+      showToast(t.toastCompleted);
       const updatedProj = next.projects.find((p) => p.id === projectId);
       const nextActive = updatedProj?.stages.find((s) => s.status === 'active');
       if (nextActive) setSelectedStageId(nextActive.id);
@@ -146,9 +176,9 @@ export default function App() {
   const handleBreakdown = async (projectId: string, stageId: string) => {
     setBusy(true);
     try {
-      const next = await api.breakdownStage(projectId, stageId);
+      const next = await api.breakdownStage(projectId, stageId, lang);
       setState(next);
-      showToast('AI added helpful sub-steps to this stage');
+      showToast(t.toastBreakdown);
     } finally {
       setBusy(false);
     }
@@ -157,9 +187,9 @@ export default function App() {
   const handleAutoBalance = async () => {
     setBusy(true);
     try {
-      const next = await api.autoBalanceTimeline();
+      const next = await api.autoBalanceTimeline(lang);
       setState(next);
-      showToast('Balanced your crowded week cleanly');
+      showToast(t.toastBalanced);
     } finally {
       setBusy(false);
     }
@@ -169,8 +199,9 @@ export default function App() {
     text?: string;
     actionType?: string;
     payload?: Record<string, any>;
+    lang?: Lang;
   }) => {
-    const next = await api.sendCheckInMessage(payload);
+    const next = await api.sendCheckInMessage({ ...payload, lang: payload.lang || lang });
     setState(next);
   };
 
@@ -181,7 +212,7 @@ export default function App() {
       setState(next);
       setOpenProjectId(null);
       setSelectedStageId(null);
-      showToast('Demo world restored');
+      showToast(t.toastReset);
     } finally {
       setBusy(false);
     }
@@ -191,7 +222,7 @@ export default function App() {
     return (
       <SafeAreaView style={styles.centerScreen}>
         <ActivityIndicator size="large" color={COLORS.sage} />
-        <Text style={styles.loadingText}>Loading your 3D Life Board...</Text>
+        <Text style={styles.loadingText}>{t.loadingWorld}</Text>
       </SafeAreaView>
     );
   }
@@ -199,10 +230,10 @@ export default function App() {
   if (error || !state) {
     return (
       <SafeAreaView style={styles.centerScreen}>
-        <Text style={styles.errorTitle}>Could not connect to server</Text>
+        <Text style={styles.errorTitle}>{t.connectError}</Text>
         <Text style={styles.loadingText}>{error}</Text>
         <Pressable style={styles.retryBtn} onPress={refreshState}>
-          <Text style={styles.retryBtnText}>Retry</Text>
+          <Text style={styles.retryBtnText}>{t.retry}</Text>
         </Pressable>
       </SafeAreaView>
     );
@@ -216,7 +247,6 @@ export default function App() {
     <SafeAreaView style={styles.outerBg}>
       <StatusBar style="dark" />
       <View style={styles.shell}>
-        {/* Floating toast feedback */}
         {toast && (
           <View style={styles.toast}>
             <Text style={styles.toastText}>{toast}</Text>
@@ -226,30 +256,34 @@ export default function App() {
         {/* TAB 1: MY WORLD (3D Life Board OR Zoomed-in 3D Stepping-Stone Path) */}
         {activeTab === 'world' && !openProject && (
           <View style={styles.worldScreen}>
-            {/* Crystal-clear header */}
             <View style={styles.topHeader}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.mainTitle}>My Life Projects</Text>
+                <Text style={styles.mainTitle}>{t.appTitle}</Text>
                 <View style={styles.subRow}>
                   <Calendar size={13} color={COLORS.sageDark} />
-                  <Text style={styles.subText}>
-                    {activeStepsCount} active steps · Synced with Google Calendar
-                  </Text>
+                  <Text style={styles.subText}>{t.activeStepsSynced(activeStepsCount)}</Text>
                 </View>
               </View>
               <View style={styles.headerActions}>
+                <Pressable
+                  style={styles.langPill}
+                  onPress={toggleLang}
+                  accessibilityLabel="Switch language"
+                >
+                  <Globe size={13} color={COLORS.inkMuted} />
+                  <Text style={styles.langPillText}>{lang === 'en' ? '繁體' : 'EN'}</Text>
+                </Pressable>
                 <View style={styles.starPill}>
                   <Star size={13} color={COLORS.amber} fill={COLORS.amber} />
                   <Text style={styles.starText}>{state.stars}</Text>
                 </View>
                 <Pressable style={styles.breatheBtn} onPress={() => setBreatheOpen(true)}>
                   <Leaf size={14} color={COLORS.sageDark} />
-                  <Text style={styles.breatheText}>Breathe</Text>
+                  <Text style={styles.breatheText}>{t.breathe}</Text>
                 </Pressable>
               </View>
             </View>
 
-            {/* Interactive REAL 3D Isometric Life Board */}
             <View style={styles.canvasWrap}>
               <ThreeViewport
                 buildScene={buildBoard}
@@ -266,7 +300,6 @@ export default function App() {
                 onAnchorsUpdate={setBoardAnchors}
               />
 
-              {/* 3D-tracked crisp floating project progress pills */}
               {boardAnchors.map((anc) => {
                 if (!anc.visible) return null;
                 const proj = state.projects.find((p) => p.id === anc.id);
@@ -293,7 +326,7 @@ export default function App() {
                   >
                     <View style={styles.anchorTop}>
                       <Text style={styles.anchorTitle} numberOfLines={1}>
-                        {proj.title}
+                        {locText(proj.title, lang)}
                       </Text>
                       <View style={[styles.progBadge, { backgroundColor: meta.pillBg }]}>
                         <Text style={[styles.progBadgeText, { color: meta.color }]}>
@@ -308,29 +341,26 @@ export default function App() {
                       ]}
                     >
                       {proj.isPersonalGrowth
-                        ? 'Personal Goal'
+                        ? t.personalGoal
                         : daysLeft !== null && daysLeft <= 3
-                        ? `Due in ${Math.max(0, daysLeft)}d`
-                        : formatShortDate(proj.targetDate)}
+                        ? t.dueInDays(Math.max(0, daysLeft))
+                        : formatShortDateLocale(proj.targetDate, lang)}
                     </Text>
                   </Pressable>
                 );
               })}
 
               <View style={styles.orbitHint} pointerEvents="none">
-                <Text style={styles.orbitHintText}>
-                  Drag to rotate 3D board · Tap any tile to play stages
-                </Text>
+                <Text style={styles.orbitHintText}>{t.orbitHint}</Text>
               </View>
             </View>
 
-            {/* Crystal-Clear Today's Step Quest Card */}
             {topFocus && (
               <View style={styles.todayCard}>
                 <View style={styles.todayTopRow}>
                   <View style={styles.todayTag}>
                     <Text style={styles.todayTagText}>
-                      TODAY'S STEP · {topFocus.project.title.toUpperCase()}
+                      {t.todaysStep(locText(topFocus.project.title, lang))}
                     </Text>
                   </View>
                   <Pressable
@@ -339,18 +369,22 @@ export default function App() {
                       setSelectedStageId(topFocus.stage.id);
                     }}
                   >
-                    <Text style={styles.openLink}>Open Path →</Text>
+                    <Text style={styles.openLink}>{t.openPath}</Text>
                   </Pressable>
                 </View>
                 <Text style={styles.todayTitle}>
-                  {topFocus.stage.title} ({topFocus.stage.estimatedMins}m)
+                  {locText(topFocus.stage.title, lang)} (
+                  {lang === 'zh-Hant'
+                    ? `${topFocus.stage.estimatedMins} 分鐘`
+                    : `${topFocus.stage.estimatedMins}m`}
+                  )
                 </Text>
                 <Pressable
                   style={[styles.completeMainBtn, busy && { opacity: 0.65 }]}
                   onPress={() => handleCompleteStage(topFocus.project.id, topFocus.stage.id)}
                   disabled={busy}
                 >
-                  <Text style={styles.completeMainText}>Complete Step ★ +1</Text>
+                  <Text style={styles.completeMainText}>{t.completeStepBtn}</Text>
                 </Pressable>
               </View>
             )}
@@ -372,11 +406,14 @@ export default function App() {
               </Pressable>
               <View style={{ flex: 1 }}>
                 <Text style={styles.pathTitle}>
-                  {BIOME_META[openProject.biome]?.emoji} {openProject.title}
+                  {BIOME_META[openProject.biome]?.emoji} {locText(openProject.title, lang)}
                 </Text>
                 <Text style={styles.pathSub}>
-                  Stage {selectedStage.order} of {openProject.stages.length} · Target{' '}
-                  {formatShortDate(openProject.targetDate)}
+                  {t.stageOf(
+                    selectedStage.order,
+                    openProject.stages.length,
+                    formatShortDateLocale(openProject.targetDate, lang)
+                  )}
                 </Text>
               </View>
               <View style={styles.progressPill}>
@@ -386,7 +423,6 @@ export default function App() {
               </View>
             </View>
 
-            {/* Real 3D Terraced Stepping-Stone Hill */}
             <View style={styles.pathCanvasWrap}>
               <ThreeViewport
                 buildScene={buildPath}
@@ -418,11 +454,11 @@ export default function App() {
                     onPress={() => setSelectedStageId(st.id)}
                   >
                     <Text style={styles.stepPinText} numberOfLines={1}>
-                      {st.order}. {st.title} {st.status === 'done' ? '✓' : ''}
+                      {st.order}. {locText(st.title, lang)} {st.status === 'done' ? '✓' : ''}
                     </Text>
                     {st.isHardDeadline && st.status !== 'done' && (
                       <Text style={styles.stepPinDeadline}>
-                        {formatShortDate(st.dueDate)} · Due
+                        {t.dueTag(formatShortDateLocale(st.dueDate, lang))}
                       </Text>
                     )}
                   </Pressable>
@@ -430,10 +466,10 @@ export default function App() {
               })}
             </View>
 
-            {/* Dynamic Step Modules Drawer */}
             <StepModulesSheet
               project={openProject}
               stage={selectedStage}
+              lang={lang}
               loading={busy}
               onCompleteStage={() => handleCompleteStage(openProject.id, selectedStage.id)}
               onUpdateStage={(patch) => handleUpdateStage(openProject.id, selectedStage.id, patch)}
@@ -446,6 +482,7 @@ export default function App() {
         {activeTab === 'timeline' && (
           <TimelineView
             state={state}
+            lang={lang}
             loading={busy}
             onAutoBalance={handleAutoBalance}
             onSelectStage={(projectId, stageId) => {
@@ -460,6 +497,7 @@ export default function App() {
         {activeTab === 'checkin' && (
           <CheckInView
             state={state}
+            lang={lang}
             onSendMessage={handleSendCheckIn}
             onAutoBalance={handleAutoBalance}
           />
@@ -468,16 +506,17 @@ export default function App() {
         {/* TAB 4: ADAPTIVE NEW GOAL WIZARD */}
         {activeTab === 'new' && (
           <NewGoalWizard
+            lang={lang}
             onCreated={async () => {
               await refreshState();
               setOpenProjectId(null);
               setActiveTab('world');
-              showToast('New 3D tile added to your Life Board ★');
+              showToast(t.toastCreated);
             }}
           />
         )}
 
-        {/* Clean 4-Tab Bottom Navigation Bar */}
+        {/* Clean 4-Tab Bottom Navigation Bar + Quick Language Toggle */}
         <View style={styles.navBar}>
           <Pressable
             style={[styles.navItem, activeTab === 'world' && styles.navItemActive]}
@@ -488,7 +527,7 @@ export default function App() {
           >
             <Compass size={20} color={activeTab === 'world' ? COLORS.sageDark : COLORS.inkMuted} />
             <Text style={[styles.navLabel, activeTab === 'world' && styles.navLabelActive]}>
-              My World
+              {t.navWorld}
             </Text>
           </Pressable>
 
@@ -498,7 +537,7 @@ export default function App() {
           >
             <Calendar size={20} color={activeTab === 'timeline' ? COLORS.sageDark : COLORS.inkMuted} />
             <Text style={[styles.navLabel, activeTab === 'timeline' && styles.navLabelActive]}>
-              Timeline
+              {t.navTimeline}
             </Text>
           </Pressable>
 
@@ -511,7 +550,7 @@ export default function App() {
               color={activeTab === 'checkin' ? COLORS.sageDark : COLORS.inkMuted}
             />
             <Text style={[styles.navLabel, activeTab === 'checkin' && styles.navLabelActive]}>
-              Check-in
+              {t.navCheckin}
             </Text>
           </Pressable>
 
@@ -521,23 +560,35 @@ export default function App() {
           >
             <PlusCircle size={20} color={activeTab === 'new' ? COLORS.sageDark : COLORS.inkMuted} />
             <Text style={[styles.navLabel, activeTab === 'new' && styles.navLabelActive]}>
-              New Goal
+              {t.navNew}
             </Text>
           </Pressable>
 
+          <Pressable
+            style={styles.navLangBtn}
+            onPress={toggleLang}
+            accessibilityLabel="Toggle Traditional Chinese / English"
+          >
+            <Text style={styles.navLangText}>{lang === 'en' ? '繁' : 'EN'}</Text>
+          </Pressable>
+
           <Pressable style={styles.resetBtn} onPress={handleResetDemo} accessibilityLabel="Reset demo">
-            <RotateCcw size={16} color={COLORS.inkSoft} />
+            <RotateCcw size={15} color={COLORS.inkSoft} />
           </Pressable>
         </View>
       </View>
 
-      {/* Full-Screen 3D Breathing Sanctuary Modal */}
       <BreatheModal
         visible={breatheOpen}
+        lang={lang}
         topFocusLabel={
           topFocus
-            ? `${topFocus.project.title}: ${topFocus.stage.title} (${topFocus.stage.estimatedMins}m)`
-            : 'All your active steps are complete — enjoy the calm!'
+            ? `${locText(topFocus.project.title, lang)}: ${locText(topFocus.stage.title, lang)} (${
+                lang === 'zh-Hant'
+                  ? `${topFocus.stage.estimatedMins} 分鐘`
+                  : `${topFocus.stage.estimatedMins}m`
+              })`
+            : t.allCompleteFocus
         }
         onClose={() => setBreatheOpen(false)}
       />
@@ -600,39 +651,51 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 6,
-    gap: 10,
+    gap: 8,
   },
-  mainTitle: { fontSize: 23, fontWeight: '800', color: COLORS.ink, letterSpacing: -0.3 },
+  mainTitle: { fontSize: 21, fontWeight: '800', color: COLORS.ink, letterSpacing: -0.3 },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
-  subText: { fontSize: 12, color: COLORS.inkMuted, fontWeight: '600' },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  starPill: {
+  subText: { fontSize: 11.5, color: COLORS.inkMuted, fontWeight: '600' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  langPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.amberLight,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: '#EBD6A8',
-  },
-  starText: { fontSize: 12.5, fontWeight: '800', color: '#8F5E15' },
-  breatheBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
     backgroundColor: '#FFF',
-    paddingHorizontal: 11,
+    paddingHorizontal: 9,
     paddingVertical: 6,
     borderRadius: 99,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  breatheText: { fontSize: 12.5, fontWeight: '700', color: COLORS.sageDark },
+  langPillText: { fontSize: 12, fontWeight: '800', color: COLORS.ink },
+  starPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.amberLight,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: '#EBD6A8',
+  },
+  starText: { fontSize: 12, fontWeight: '800', color: '#8F5E15' },
+  breatheBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFF',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  breatheText: { fontSize: 12, fontWeight: '700', color: COLORS.sageDark },
   canvasWrap: {
     flex: 1,
     position: 'relative',
@@ -762,9 +825,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF',
     borderTopWidth: 1,
     borderColor: COLORS.border,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     paddingVertical: 8,
-    gap: 4,
+    gap: 3,
   },
   navItem: {
     flex: 1,
@@ -775,12 +838,23 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   navItemActive: { backgroundColor: COLORS.sageLight },
-  navLabel: { fontSize: 11, fontWeight: '700', color: COLORS.inkMuted },
+  navLabel: { fontSize: 10.5, fontWeight: '700', color: COLORS.inkMuted },
   navLabelActive: { color: COLORS.sageDark },
+  navLangBtn: {
+    paddingHorizontal: 8,
+    height: 32,
+    borderRadius: 9,
+    backgroundColor: COLORS.surfaceTint,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navLangText: { fontSize: 11.5, fontWeight: '800', color: COLORS.ink },
   resetBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 30,
+    height: 32,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -23,6 +23,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'pebble-life',
+    languages: ['en', 'zh-Hant'],
     googleCalendarOAuthReady: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
     liveAiEnabled: Boolean(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY),
     timestamp: new Date().toISOString(),
@@ -42,36 +43,39 @@ app.post('/api/reset', (_req, res) => {
 // Adaptive Planner Step 1: Questions for ANY goal
 app.get('/api/planner/questions', (req, res) => {
   const title = typeof req.query.title === 'string' ? req.query.title : '';
+  const lang = typeof req.query.lang === 'string' ? req.query.lang : 'en';
   const db = readDB();
-  res.json(getAdaptiveQuestions(title, db.calendarEvents));
+  res.json(getAdaptiveQuestions(title, db.calendarEvents, lang));
 });
 
 app.get('/api/ai/questions', (req, res) => {
   const title = typeof req.query.title === 'string' ? req.query.title : '';
+  const lang = typeof req.query.lang === 'string' ? req.query.lang : 'en';
   const db = readDB();
-  res.json(getAdaptiveQuestions(title, db.calendarEvents));
+  res.json(getAdaptiveQuestions(title, db.calendarEvents, lang));
 });
 
 app.post('/api/ai/questions', (req, res) => {
-  const { title } = req.body || {};
+  const { title, lang } = req.body || {};
   const db = readDB();
-  res.json(getAdaptiveQuestions(title || '', db.calendarEvents));
+  res.json(getAdaptiveQuestions(title || '', db.calendarEvents, lang || 'en'));
 });
 
 // AI Step 2: Generate & create new adaptive project
 app.post('/api/projects', (req, res) => {
   const db = readDB();
-  const { title, biome, targetDays, answers } = req.body || {};
+  const { title, biome, targetDays, answers, lang } = req.body || {};
+  const isZh = lang === 'zh-Hant' || /[\u4e00-\u9fff]/.test(title || '');
   const newProject = generateAdaptivePlan({
-    title: title || 'New Life Goal',
+    title: title || (isZh ? '新生活目標' : 'New Life Goal'),
     biome,
     targetDays,
     answers,
     calendarEvents: db.calendarEvents,
+    lang: isZh ? 'zh-Hant' : 'en',
   });
 
   db.projects.push(newProject);
-  // Sync first hard deadline to calendar automatically
   const firstHard = newProject.stages.find((s) => s.isHardDeadline) || newProject.stages[0];
   if (firstHard) {
     db.calendarEvents.push({
@@ -88,7 +92,9 @@ app.post('/api/projects', (req, res) => {
     id: `msg-${Date.now()}`,
     sender: 'momo',
     timestamp: 'Just now',
-    text: `Your new 3D board tile "${newProject.title}" is ready with ${newProject.stages.length} calm stages! I checked your Google Calendar and placed your first step on ${newProject.stages[0]?.dueDate}.`,
+    text: isZh
+      ? `你的全新 3D 地塊「${newProject.title}」已經準備好，共有 ${newProject.stages.length} 個輕鬆階段！我已檢查 Google 日曆並將第一步排在 ${newProject.stages[0]?.dueDate}。`
+      : `Your new 3D board tile "${newProject.title}" is ready with ${newProject.stages.length} calm stages! I checked your Google Calendar and placed your first step on ${newProject.stages[0]?.dueDate}.`,
   });
 
   writeDB(db);
@@ -107,6 +113,7 @@ app.delete('/api/projects/:projectId', (req, res) => {
 // Complete a stage (+1 star & unlock next stage)
 app.post('/api/projects/:projectId/stages/:stageId/complete', (req, res) => {
   const db = readDB();
+  const isZh = req.body?.lang === 'zh-Hant';
   const project = db.projects.find((p) => p.id === req.params.projectId);
   if (!project) return res.status(404).json({ error: 'Project not found' });
 
@@ -118,7 +125,6 @@ app.post('/api/projects/:projectId/stages/:stageId/complete', (req, res) => {
     stage.status = 'done';
     db.stars = (db.stars || 0) + 1;
 
-    // Activate next upcoming stage
     const nextStage = project.stages.find((s, i) => i > stageIdx && s.status !== 'done');
     if (nextStage) {
       nextStage.status = 'active';
@@ -127,7 +133,11 @@ app.post('/api/projects/:projectId/stages/:stageId/complete', (req, res) => {
       id: `msg-${Date.now()}`,
       sender: 'momo',
       timestamp: 'Just now',
-      text: nextStage
+      text: isZh
+        ? nextStage
+          ? `做得好！你剛完成「${project.title}」的「${stage.title}」（★ +1），3D 地塊已經升級！下一步輕鬆安排：「${nextStage.title}」（${nextStage.dueDate}）。`
+          : `太棒了！！你已經完成「${project.title}」的所有階段！你的 3D 地塊已完全建好並閃閃發光。`
+        : nextStage
         ? `Nice work finishing "${stage.title}" on ${project.title} (+1 ★)! Your 3D tile just leveled up. Next gentle step: "${nextStage.title}" around ${nextStage.dueDate}.`
         : `Amazing!! You completed every single stage of "${project.title}"! Your 3D tile is now fully built and glowing.`,
     });
@@ -137,7 +147,7 @@ app.post('/api/projects/:projectId/stages/:stageId/complete', (req, res) => {
   res.json(db);
 });
 
-// Update stage date or dynamic modules (checklist toggle, quotes, dimensions, habit counter, notes)
+// Update stage date or dynamic modules
 app.patch('/api/projects/:projectId/stages/:stageId', (req, res) => {
   const db = readDB();
   const project = db.projects.find((p) => p.id === req.params.projectId);
@@ -159,18 +169,20 @@ app.patch('/api/projects/:projectId/stages/:stageId', (req, res) => {
 // On-demand AI step breakdown
 app.post('/api/projects/:projectId/stages/:stageId/breakdown', (req, res) => {
   const db = readDB();
+  const lang = req.body?.lang || 'en';
+  const isZh = lang === 'zh-Hant';
   const project = db.projects.find((p) => p.id === req.params.projectId);
   if (!project) return res.status(404).json({ error: 'Project not found' });
   const stage = project.stages.find((s) => s.id === req.params.stageId);
   if (!stage) return res.status(404).json({ error: 'Stage not found' });
 
-  const suggestions = generateStepBreakdown(project.title, stage.title);
+  const suggestions = generateStepBreakdown(project.title, stage.title, lang);
   let checklist = stage.modules.find((m) => m.type === 'checklist');
   if (!checklist) {
     checklist = {
       id: `mod-${Date.now()}`,
       type: 'checklist',
-      title: 'AI Suggested Steps',
+      title: isZh ? 'AI 建議細項' : 'AI Suggested Steps',
       items: [],
     };
     stage.modules.unshift(checklist);
@@ -186,8 +198,9 @@ app.post('/api/projects/:projectId/stages/:stageId/breakdown', (req, res) => {
 });
 
 // Auto-balance crowded weeks across concurrent projects
-app.post('/api/timeline/auto-balance', (_req, res) => {
+app.post('/api/timeline/auto-balance', (req, res) => {
   const db = readDB();
+  const isZh = req.body?.lang === 'zh-Hant';
   const byWeek = new Map();
   const activeStages = [];
 
@@ -218,7 +231,11 @@ app.post('/api/timeline/auto-balance', (_req, res) => {
     id: `msg-${Date.now()}`,
     sender: 'momo',
     timestamp: 'Just now',
-    text: shiftedTitle
+    text: isZh
+      ? shiftedTitle
+        ? `已經幫你平衡好較忙碌的一週！我將「${shiftedTitle}」提早 4 日排入 Google 日曆的空檔，讓重要死線更有喘息空間。`
+        : '好消息 — 你未來幾週的節奏已經好平衡，唔使再調整！'
+      : shiftedTitle
       ? `Balanced your busy week! I gently moved "${shiftedTitle}" 4 days earlier into an open Google Calendar window so your hard deadlines have breathing room.`
       : 'Good news — your upcoming weeks already look nicely balanced with plenty of breathing room!',
   });
@@ -230,7 +247,8 @@ app.post('/api/timeline/auto-balance', (_req, res) => {
 // Conversational Check-in & Quick Actions with Momo
 app.post('/api/checkin/message', (req, res) => {
   const db = readDB();
-  const { text, actionType, payload } = req.body || {};
+  const { text, actionType, payload, lang } = req.body || {};
+  const isZh = lang === 'zh-Hant' || /[\u4e00-\u9fff]/.test(text || '');
 
   if (actionType === 'complete_top_step' && payload?.projectId) {
     const proj = db.projects.find((p) => p.id === payload.projectId);
@@ -244,13 +262,15 @@ app.post('/api/checkin/message', (req, res) => {
         id: `msg-u-${Date.now()}`,
         sender: 'user',
         timestamp: 'Just now',
-        text: `Marked "${active.title}" as done!`,
+        text: isZh ? `已完成「${active.title}」！` : `Marked "${active.title}" as done!`,
       });
       db.messages.unshift({
         id: `msg-m-${Date.now() + 1}`,
         sender: 'momo',
         timestamp: 'Just now',
-        text: `Awesome! "${active.title}" is checked off (+1 ★) and your 3D ${proj.title} tile just grew! Enjoy the rest of your day.`,
+        text: isZh
+          ? `太好了！「${active.title}」已打剔（★ +1），你的 3D「${proj.title}」地塊又升級了！好好享受今日餘下的時間。`
+          : `Awesome! "${active.title}" is checked off (+1 ★) and your 3D ${proj.title} tile just grew! Enjoy the rest of your day.`,
       });
       writeDB(db);
       return res.json(db);
@@ -272,13 +292,17 @@ app.post('/api/checkin/message', (req, res) => {
       id: `msg-u-${Date.now()}`,
       sender: 'user',
       timestamp: 'Just now',
-      text: `Block ${payload?.time || '4:00 PM'} on Google Calendar`,
+      text: isZh
+        ? `喺 Google 日曆預留今日 ${payload?.time || '16:00'}`
+        : `Block ${payload?.time || '4:00 PM'} on Google Calendar`,
     });
     db.messages.unshift({
       id: `msg-m-${Date.now() + 1}`,
       sender: 'momo',
       timestamp: 'Just now',
-      text: `All set! I reserved a quiet focus slot at ${payload?.time || '16:00'} today on your synced Google Calendar.`,
+      text: isZh
+        ? `搞掂！已喺你同步的 Google 日曆預留咗今日 ${payload?.time || '16:00'} 的安靜專注時段。`
+        : `All set! I reserved a quiet focus slot at ${payload?.time || '16:00'} today on your synced Google Calendar.`,
     });
     writeDB(db);
     return res.json(db);
@@ -298,13 +322,15 @@ app.post('/api/checkin/message', (req, res) => {
       id: `msg-u-${Date.now()}`,
       sender: 'user',
       timestamp: 'Just now',
-      text: 'Move this step to Saturday',
+      text: isZh ? '將這一步移去星期六' : 'Move this step to Saturday',
     });
     db.messages.unshift({
       id: `msg-m-${Date.now() + 1}`,
       sender: 'momo',
       timestamp: 'Just now',
-      text: `Done! Shifted "${active?.title || 'your step'}" to Saturday (${satIso}) so tonight stays restful.`,
+      text: isZh
+        ? `已幫你將「${active?.title || '這一步'}」移至星期六（${satIso}），今晚安心休息吧！`
+        : `Done! Shifted "${active?.title || 'your step'}" to Saturday (${satIso}) so tonight stays restful.`,
     });
     writeDB(db);
     return res.json(db);
@@ -317,7 +343,7 @@ app.post('/api/checkin/message', (req, res) => {
       timestamp: 'Just now',
       text: text.trim(),
     });
-    const { replyText } = processConversationalReflow(db, text.trim());
+    const { replyText } = processConversationalReflow(db, text.trim(), isZh ? 'zh-Hant' : 'en');
     db.messages.unshift({
       id: `msg-m-${Date.now() + 1}`,
       sender: 'momo',

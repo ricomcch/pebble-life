@@ -2,21 +2,25 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { X } from 'lucide-react-native';
 import { COLORS } from '../theme';
+import { Lang, TRANSLATIONS } from '../i18n';
 import { ThreeViewport } from './ThreeViewport';
 import { buildBreatheScene, getBreathPhase } from '../three/buildBreatheScene';
 
 interface BreatheModalProps {
   visible: boolean;
   topFocusLabel: string;
+  lang: Lang;
   onClose: () => void;
 }
 
 export const BreatheModal: React.FC<BreatheModalProps> = ({
   visible,
   topFocusLabel,
+  lang,
   onClose,
 }) => {
   const [elapsed, setElapsed] = useState(0);
+  const t = TRANSLATIONS[lang];
 
   useEffect(() => {
     if (!visible) {
@@ -32,14 +36,20 @@ export const BreatheModal: React.FC<BreatheModalProps> = ({
 
   const buildScene = useCallback(() => buildBreatheScene(), []);
   const phase = getBreathPhase(elapsed);
+  const phaseLabel =
+    phase.label === 'Breathe In'
+      ? t.breatheIn
+      : phase.label === 'Hold Softly'
+      ? t.breatheHold
+      : t.breatheOut;
 
   return (
     <Modal visible={visible} animationType="fade" transparent={false}>
       <View style={styles.root}>
         <View style={styles.topRow}>
           <View>
-            <Text style={styles.kicker}>60-Second Calm Reset</Text>
-            <Text style={styles.title}>{phase.label}</Text>
+            <Text style={styles.kicker}>{t.breatheKicker}</Text>
+            <Text style={styles.title}>{phaseLabel}</Text>
           </View>
           <Pressable style={styles.closeBtn} onPress={onClose}>
             <X size={20} color={COLORS.ink} />
@@ -50,16 +60,16 @@ export const BreatheModal: React.FC<BreatheModalProps> = ({
           {visible && <ThreeViewport buildScene={buildScene} deps={[visible]} />}
           <View style={styles.timerPill}>
             <Text style={styles.timerText}>
-              {phase.label} · {phase.sublabel}
+              {phaseLabel} · {phase.sublabel}
             </Text>
           </View>
         </View>
 
         <View style={styles.focusCard}>
-          <Text style={styles.focusLabel}>THE ONLY THING THAT MATTERS TODAY</Text>
+          <Text style={styles.focusLabel}>{t.onlyThingToday}</Text>
           <Text style={styles.focusText}>{topFocusLabel}</Text>
           <Pressable style={styles.backBtn} onPress={onClose}>
-            <Text style={styles.backBtnText}>Return Calmly</Text>
+            <Text style={styles.backBtnText}>{t.returnCalmly}</Text>
           </Pressable>
         </View>
       </View>
